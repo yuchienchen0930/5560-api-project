@@ -27,3 +27,26 @@ def generate_samples(model, device='cpu', num_samples=10, seed=None):
     plt.title(f"{num_samples} generated digits")
     plt.axis("off")
     plt.show()
+
+def show_images(images, title=""):
+    """Plot a batch of images in [0, 1] on a grid."""
+    nrow = math.ceil(math.sqrt(len(images)))
+    grid = make_grid(images, nrow=nrow, padding=2, pad_value=1)
+    plt.figure(figsize=(nrow * 1.2, math.ceil(len(images) / nrow) * 1.2))
+    plt.imshow(grid.permute(1, 2, 0))
+    plt.title(title)
+    plt.axis("off")
+    plt.show()
+
+def generate_diffusion_images(model, num_samples=16, diffusion_steps=20, seed=None):
+    """Reverse diffusion from Gaussian noise with the EMA UNet. Returns images in [0, 1]."""
+    model.eval()
+    if seed is not None:
+        torch.manual_seed(seed)
+    return model.generate(num_samples, diffusion_steps=diffusion_steps).cpu()
+
+def generate_ebm_images(model, num_samples=16, steps=256, seed=None):
+    """Langevin dynamics from uniform noise down the learned energy surface. Returns images in [0, 1]."""
+    if seed is not None:
+        torch.manual_seed(seed)
+    return model.generate(num_samples, steps=steps).cpu()

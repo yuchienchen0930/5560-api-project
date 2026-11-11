@@ -17,3 +17,9 @@ Thumbs.db
 desktop.ini
 .vscode/
 .idea/
+
+# Training checkpoints (resumable runs)
+checkpoints/
+
+# Training logs
+*.log

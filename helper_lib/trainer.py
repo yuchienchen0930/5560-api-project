@@ -81,3 +81,45 @@ def train_gan(model, data_loader, criterion=None, optimizer=None, device='cpu', 
               f"| D(x) {real_total/n:.3f} | D(G(z)) {fake_total/n:.3f}")
 
     return model
+
+def train_diffusion(model, data_loader, val_loader=None, optimizer=None, loss_fn=None, device='cpu', epochs=10, lr=1e-3):
+    """Train a DiffusionModel (helper_lib.model) to predict the added noise. Losses are stored in model.history."""
+    model.to(device)
+    if optimizer is None:
+        optimizer = torch.optim.AdamW(model.network.parameters(), lr=lr, weight_decay=1e-4)
+    if loss_fn is None:
+        loss_fn = torch.nn.L1Loss()
+
+    model.history = {"train_loss": [], "val_loss": []}
+    for epoch in range(epochs):
+        losses = [model.train_step(images.to(device), optimizer, loss_fn) for images, _ in data_loader]
+        model.history["train_loss"].append(sum(losses) / len(losses))
+
+        msg = f"Epoch {epoch+1}/{epochs} | train loss {model.history['train_loss'][-1]:.4f}"
+        if val_loader is not None:
+            val = [model.test_step(images.to(device), loss_fn) for images, _ in val_loader]
+            model.history["val_loss"].append(sum(val) / len(val))
+            msg += f" | val loss {model.history['val_loss'][-1]:.4f}"
+        print(msg)
+    return model
+
+def train_ebm(model, data_loader, optimizer=None, device='cpu', epochs=10, lr=1e-4):
+    """Train an EBM (helper_lib.model) with contrastive divergence. Metrics are stored in model.history."""
+    model.to(device)
+    if optimizer is None:
+        optimizer = torch.optim.Adam(model.model.parameters(), lr=lr, betas=(0.0, 0.999))
+
+    model.history = {k: [] for k in ("loss", "reg", "cdiv", "real", "fake")}
+    for epoch in range(epochs):
+        totals = {k: 0.0 for k in model.history}
+        for real_imgs, _ in data_loader:
+            metrics = model.train_step(real_imgs.to(device), optimizer)
+            for k in totals:
+                totals[k] += metrics[k]
+
+        n = len(data_loader)
+        for k in totals:
+            model.history[k].append(totals[k] / n)
+        print(f"Epoch {epoch+1}/{epochs} | loss {totals['loss']/n:.4f} | cdiv {totals['cdiv']/n:.4f} "
+              f"| E(real) {totals['real']/n:.4f} | E(fake) {totals['fake']/n:.4f}")
+    return model

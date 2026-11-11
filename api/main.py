@@ -3,7 +3,8 @@ import os
 import sys
 
 # Make the project root importable so `model` is found no matter where uvicorn is started
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, PROJECT_ROOT)
 
 import helper_lib  # noqa: F401  (sets the OpenMP workaround before torch is imported)
 
@@ -14,18 +15,29 @@ from fastapi.responses import Response
 from PIL import Image, UnidentifiedImageError
 from torchvision.utils import make_grid
 
-from helper_lib.generator import generate_images
+from helper_lib.generator import generate_diffusion_images, generate_ebm_images, generate_images
 from helper_lib.model import get_model
 from model.cifar_data import CLASSES
 from model.predict import predict_digit, predict_image
 
-app = FastAPI(title="CNN Image Classifier and GAN Generator API")
+app = FastAPI(title="Image Classification and Generation API")
+
+def load_weights(filename):
+    return torch.load(os.path.join(PROJECT_ROOT, "model", filename), map_location="cpu")
 
 # GAN generator trained on MNIST (Assignment 3)
-GAN_WEIGHTS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "model", "gan_generator.pth")
 gan = get_model("GAN")
-gan.generator.load_state_dict(torch.load(GAN_WEIGHTS, map_location="cpu"))
+gan.generator.load_state_dict(load_weights("gan_generator.pth"))
 gan.generator.eval()
+
+# Diffusion model and energy-based model trained on CIFAR-10 (Assignment 4)
+diffusion = get_model("Diffusion")
+diffusion.load_state_dict(load_weights("diffusion_cifar10.pth"))
+diffusion.eval()
+
+ebm = get_model("EBM")
+ebm.model.load_state_dict(load_weights("ebm_cifar10.pth"))
+ebm.model.eval()
 
 def read_image(image_bytes: bytes) -> Image.Image:
     try:
@@ -33,9 +45,21 @@ def read_image(image_bytes: bytes) -> Image.Image:
     except UnidentifiedImageError:
         raise HTTPException(status_code=400, detail="Uploaded file is not a valid image")
 
+def grid_png(images, scale=4):
+    """Arrange images in [0, 1] on a square grid and return PNG bytes (upscaled so small images are visible)."""
+    grid = make_grid(images, nrow=math.ceil(math.sqrt(len(images))), padding=2, pad_value=1)
+    array = (grid.permute(1, 2, 0).numpy() * 255).clip(0, 255).astype("uint8")
+    image = Image.fromarray(array[:, :, 0] if images.shape[1] == 1 else array)
+    image = image.resize((image.width * scale, image.height * scale), Image.NEAREST)
+    buf = io.BytesIO()
+    image.save(buf, format="PNG")
+    return Response(content=buf.getvalue(), media_type="image/png")
+
+PNG_RESPONSE = {200: {"content": {"image/png": {}}}}
+
 @app.get("/")
 def home():
-    return {"message": "CNN Image Classifier API is running"}
+    return {"message": "Image Classification and Generation API is running"}
 
 @app.get("/classes")
 def classes():
@@ -66,16 +90,21 @@ async def predict_digit_api(file: UploadFile = File(...)):
         "confidence": round(confidence, 4),
     }
 
-@app.get("/generate", responses={200: {"content": {"image/png": {}}}})
+@app.get("/generate", responses=PNG_RESPONSE)
 def generate(num_samples: int = Query(16, ge=1, le=100), seed: int | None = None):
-    """Generate handwritten digits with the GAN and return them as a PNG grid."""
-    images = generate_images(gan, num_samples=num_samples, seed=seed)
-    grid = make_grid(images, nrow=math.ceil(math.sqrt(num_samples)), padding=2, pad_value=1)
-    array = (grid[0].numpy() * 255).clip(0, 255).astype("uint8")
-    # Upscale 4x so the 28x28 digits are easy to see in a browser
-    image = Image.fromarray(array)
-    image = image.resize((image.width * 4, image.height * 4), Image.NEAREST)
+    """Generate MNIST handwritten digits with the GAN (PNG grid)."""
+    return grid_png(generate_images(gan, num_samples=num_samples, seed=seed))
 
-    buf = io.BytesIO()
-    image.save(buf, format="PNG")
-    return Response(content=buf.getvalue(), media_type="image/png")
+@app.get("/generate-diffusion", responses=PNG_RESPONSE)
+def generate_diffusion(num_samples: int = Query(16, ge=1, le=64),
+                       steps: int = Query(20, ge=1, le=1000, description="Reverse diffusion steps"),
+                       seed: int | None = None):
+    """Generate CIFAR-10-like images with the diffusion model (PNG grid)."""
+    return grid_png(generate_diffusion_images(diffusion, num_samples, diffusion_steps=steps, seed=seed))
+
+@app.get("/generate-ebm", responses=PNG_RESPONSE)
+def generate_ebm(num_samples: int = Query(16, ge=1, le=64),
+                 steps: int = Query(256, ge=1, le=1000, description="Langevin dynamics steps"),
+                 seed: int | None = None):
+    """Generate CIFAR-10-like images with the energy-based model via Langevin dynamics (PNG grid)."""
+    return grid_png(generate_ebm_images(ebm, num_samples, steps=steps, seed=seed))
