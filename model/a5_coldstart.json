@@ -1,0 +1,14 @@
+{
+ "n_examples": 16,
+ "epochs": 5,
+ "sft_sampled": {
+  "prefix": 0.0,
+  "suffix": 0.0,
+  "format": 0.0
+ },
+ "coldstart_sampled": {
+  "prefix": 0.11499999999999999,
+  "suffix": 0.7284722222222222,
+  "format": 0.08125
+ }
+}

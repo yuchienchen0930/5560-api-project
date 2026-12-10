@@ -1,10 +1,11 @@
-# 5560 Applied Generative AI – Image Classification and Generation API
+# 5560 Applied Generative AI – Image and Text Generation API
 
 A FastAPI app that serves:
 
 - **Assignment 2:** a CNN trained on CIFAR-10 that returns the class of an uploaded image.
 - **Assignment 3:** a GAN trained on MNIST that generates handwritten digits.
 - **Assignment 4:** an Energy-Based Model and a Diffusion Model trained on CIFAR-10 that generate images.
+- **Module 9 / Assignment 5:** GPT-2 fine-tuned on SQuAD for question answering, then post-trained with reinforcement learning to answer in a fixed format.
 
 ## Project structure
 
@@ -29,6 +30,9 @@ model/diffusion_cifar10.pth  Trained diffusion model (UNet, EMA UNet, normalizer
 5560 Assignment 3.ipynb      GAN: architecture, training, generated samples, theory answers
 5560 Assignment 4.ipynb      EBM + Diffusion: training curves, samples, theory answers
 train_assignment4.py         Resumable training script for the EBM and the diffusion model
+helper_lib/llm.py            GPT-2 QA template, SFT, rule-based format reward, GRPO-style policy gradient
+5560 Assignment 5.ipynb      RL post-training of GPT-2: reward, training curves, evaluation, theory answers
+train_assignment5.py         GPT-2 pipeline: SFT on SQuAD -> cold start -> RL -> evaluation
 ```
 
 ## Setup
@@ -46,6 +50,13 @@ checkpoint after every epoch and resumes after an interruption:
 ```
 python train_assignment4.py                     # EBM (3 epochs), then Diffusion (3 epochs)
 python train_assignment4.py --model diffusion   # only one model
+```
+
+The fine-tuned GPT-2 models (about 500 MB each) are too large for GitHub, so they are not in the repository.
+Create them (about 1.5 hours on a CPU) before using the text endpoints:
+
+```
+python train_assignment5.py
 ```
 
 ## Run the API
@@ -67,6 +78,8 @@ Then open http://127.0.0.1:8000/docs to try it in the browser.
 | GET | `/generate` | `num_samples` (1–100, default 16), optional `seed` | PNG grid of GAN-generated digits |
 | GET | `/generate-diffusion` | `num_samples` (1–64, default 16), `steps` (default 20), optional `seed` | PNG grid of CIFAR-10-like images from the diffusion model |
 | GET | `/generate-ebm` | `num_samples` (1–64, default 16), `steps` (Langevin steps, default 256), optional `seed` | PNG grid of CIFAR-10-like images from the energy model |
+| POST | `/generate_with_llm` | JSON `context`, `question`, optional `max_new_tokens` | answer from GPT-2 fine-tuned on SQuAD (Module 9) |
+| POST | `/generate_with_rl_llm` | same | answer from the RL post-trained model, plus `follows_format` |
 
 ### Classify an image
 
@@ -139,6 +152,35 @@ weights into it before saving and generation uses them (validation L1 0.17 inste
 
 Both models were trained on a CPU for only 3 epochs (EBM ≈ 8 min/epoch, diffusion ≈ 12–16 min/epoch). The diffusion model produces
 blurry but recognizably CIFAR-10-like scenes; the EBM separates real images from noise by energy, but its Langevin samples are still noisy textures.
+
+## Assignment 5: Post-training GPT-2 with RL (`helper_lib/llm.py`)
+
+**Starting point (Module 9 Class Activity):** `openai-community/gpt2` fine-tuned for 1 epoch on 2,000 SQuAD examples
+(`Context: … Question: … Answer: …<eos>`, AdamW lr 5e-5).
+
+**Goal format:** every answer starts with *"That is a great question."*, contains the answer, and ends with
+*"Let me know if you have any other questions."*
+
+**Reward (rule-based, verifiable):** prefix match (0–1, partial credit per word) + suffix match (0–1) + gold answer present (0/1)
+− 0.5 if the response is cut off.
+
+**Algorithm (GRPO-style policy gradient, Module 11):** for each prompt, sample a group of 4 responses, use the group-relative
+advantage `(r - mean) / std`, and minimize `-A · mean log π(token)` plus a KL penalty (β = 0.05) to the reference model.
+80 steps × 4 prompts, AdamW lr 1e-5.
+
+**Cold start:** the SFT model never samples the format, so every group has the same reward and the advantage is zero.
+As in DeepSeek-R1, a tiny cold start (16 formatted examples, loss on the response only) makes the format appear in ~8% of samples;
+RL then raises it from rewards alone.
+
+**Results (100 held-out SQuAD validation questions, greedy decoding):**
+
+| Model | Follows the format | Contains the gold answer |
+|-------|-------------------:|-------------------------:|
+| Module 9 SFT model | 0% | 47% |
+| After cold start | 20% | 42% |
+| After RL (80 steps, 35 min on CPU) | **100%** | 37% |
+
+Example: *"That is a great question. The answer is 55 mph (89 km/h). Let me know if you have any other questions."*
 
 ## Notes for Windows / Anaconda
 

@@ -23,3 +23,8 @@ checkpoints/
 
 # Training logs
 *.log
+
+# Fine-tuned GPT-2 models (~500 MB each, too large for GitHub): python train_assignment5.py
+model/gpt2_squad/
+model/gpt2_coldstart/
+model/gpt2_squad_rl/

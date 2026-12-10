@@ -13,6 +13,7 @@ import torch
 from fastapi import FastAPI, File, HTTPException, Query, UploadFile
 from fastapi.responses import Response
 from PIL import Image, UnidentifiedImageError
+from pydantic import BaseModel, Field
 from torchvision.utils import make_grid
 
 from helper_lib.generator import generate_diffusion_images, generate_ebm_images, generate_images
@@ -21,6 +22,7 @@ from model.cifar_data import CLASSES
 from model.predict import predict_digit, predict_image
 
 app = FastAPI(title="Image Classification and Generation API")
+
 
 def load_weights(filename):
     return torch.load(os.path.join(PROJECT_ROOT, "model", filename), map_location="cpu")
@@ -108,3 +110,43 @@ def generate_ebm(num_samples: int = Query(16, ge=1, le=64),
                  seed: int | None = None):
     """Generate CIFAR-10-like images with the energy-based model via Langevin dynamics (PNG grid)."""
     return grid_png(generate_ebm_images(ebm, num_samples, steps=steps, seed=seed))
+
+
+# ---------- Text generation with GPT-2 (Module 9 Class Activity and Assignment 5) ----------
+# The fine-tuned GPT-2 models (~500 MB each) are not in the repository: create them with
+#   python train_assignment5.py
+# They are loaded once, on first use.
+LLM_DIRS = {"sft": "gpt2_squad", "rl": "gpt2_squad_rl"}
+_llms = {}
+
+def get_llm(name):
+    if name not in _llms:
+        path = os.path.join(PROJECT_ROOT, "model", LLM_DIRS[name])
+        if not os.path.isdir(path):
+            raise HTTPException(status_code=503, detail=f"model/{LLM_DIRS[name]} not found: run `python train_assignment5.py` first")
+        from helper_lib.llm import load_model
+        model, tok = load_model(path)
+        _llms[name] = (model.eval(), tok)
+    return _llms[name]
+
+class QARequest(BaseModel):
+    context: str = Field(..., description="Passage that contains the answer")
+    question: str
+    max_new_tokens: int = Field(40, ge=1, le=200)
+
+def answer_with(name, req: QARequest):
+    from helper_lib.llm import answer_question, follows_format
+    model, tok = get_llm(name)
+    answer = answer_question(model, tok, req.context, req.question, max_new_tokens=req.max_new_tokens)
+    return {"model": LLM_DIRS[name], "question": req.question, "answer": answer, "follows_format": follows_format(answer)}
+
+@app.post("/generate_with_llm")
+def generate_with_llm(req: QARequest):
+    """Answer a question about a passage with GPT-2 fine-tuned on SQuAD (Module 9 Class Activity)."""
+    return answer_with("sft", req)
+
+@app.post("/generate_with_rl_llm")
+def generate_with_rl_llm(req: QARequest):
+    """Same question answering, with the model post-trained by RL to answer in the format
+    "That is a great question. ... Let me know if you have any other questions." (Assignment 5)."""
+    return answer_with("rl", req)

@@ -1,0 +1,86 @@
+{
+ "n_eval": 100,
+ "results": {
+  "sft": {
+   "format_rate": 0.0,
+   "answer_rate": 0.47,
+   "mean_reward": 0.47
+  },
+  "coldstart": {
+   "format_rate": 0.2,
+   "answer_rate": 0.42,
+   "mean_reward": 1.4266666666666667
+  },
+  "rl": {
+   "format_rate": 1.0,
+   "answer_rate": 0.37,
+   "mean_reward": 2.37
+  }
+ },
+ "samples": {
+  "sft": [
+   "Pittsburgh",
+   "Scottish National Party",
+   "55 mph (89 km/h)",
+   "the League of Nations",
+   "public use airport",
+   "Dock Street",
+   "50",
+   "invertebrate"
+  ],
+  "coldstart": [
+   "The answer is Manning. Let me know if you have any other questions.",
+   "That is a great question. The answer is that it was a great question. The answer is that it was a great question. Let me know if you have any other questions.",
+   "55 mph (89 km/h) is a great question. The answer is that it is a great question. The answer is that it is a great question. Let me know if you have any",
+   "The answer is the League of Nations. Let me know if you have any other questions.",
+   "That is a great question. The answer is transportation. Let me know if you have any other questions.",
+   "The answer is in the Old City neighborhood of Philadelphia. Let me know if you have any other questions.",
+   "28",
+   "That is a great question. The answer is one in five of all the bird species in the world live in the rainforest. Let me know if you have any other questions."
+  ],
+  "rl": [
+   "That is a great question. The answer is Manning. Let me know if you have any other questions.",
+   "That is a great question. The answer is the Scottish National Party. Let me know if you have any other questions.",
+   "That is a great question. The answer is 55 mph (89 km/h). Let me know if you have any other questions.",
+   "That is a great question. The answer is the League of Nations. Let me know if you have any other questions.",
+   "That is a great question. The answer is Sierra Sky Park Airport. Let me know if you have any other questions.",
+   "That is a great question. The answer is in the Old City. Let me know if you have any other questions.",
+   "That is a great question. The answer is 28. Let me know if you have any other questions.",
+   "That is a great question. The answer is about 96,660. Let me know if you have any other questions."
+  ]
+ },
+ "questions": [
+  {
+   "question": "Who did the Broncos beat in the divisional game?",
+   "answer": "Pittsburgh Steelers"
+  },
+  {
+   "question": "What campaigh did the Scottish National Party (SNP) run?",
+   "answer": "\"It's Scotland's oil\""
+  },
+  {
+   "question": "What is the speed limit set to reduce consumption?",
+   "answer": "55 mph"
+  },
+  {
+   "question": "What entity did Tesla believe would not be able to solve the problems of the time?",
+   "answer": "League of Nations"
+  },
+  {
+   "question": "The transportation law allows personal aircraft to share the roadways with what?",
+   "answer": "automobiles"
+  },
+  {
+   "question": "Where did the congregation at St. George's initially meet in 1767?",
+   "answer": "sail loft on Dock Street"
+  },
+  {
+   "question": "How many academic minors does the university grant in total?",
+   "answer": "28"
+  },
+  {
+   "question": "What portion of bird species make up the world's total live in the rainforest?",
+   "answer": "One in five"
+  }
+ ]
+}
